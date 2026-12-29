@@ -1,0 +1,5 @@
+# movies stay local
+*.tif
+*.tiff
+*.nd2
+*.czi

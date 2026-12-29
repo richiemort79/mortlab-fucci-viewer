@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fucci Track Viewer – The Mort Lab</title>
+<link rel="icon" href="https://wp.lancs.ac.uk/mortlab/files/2019/11/cropped-logo-2-270x270.png">
+<!-- bump the ?v= stamps whenever a script or style.css changes, so a browser never pairs this page with a cached old one -->
+<link rel="stylesheet" href="style.css?v=202612291810">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <p class="site-title"><a href="https://wp.lancs.ac.uk/mortlab/" rel="home">The Mort Lab</a></p>
+    <button type="button" class="menu-toggle" id="menu-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Main menu toggle">
+      <svg class="icon-open" viewBox="0 0 20 20" aria-hidden="true"><rect y="3" width="20" height="2"/><rect y="9" width="20" height="2"/><rect y="15" width="20" height="2"/></svg>
+      <svg class="icon-close" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 2.1 10 8.6l6.5-6.5 1.4 1.4L11.4 10l6.5 6.5-1.4 1.4L10 11.4l-6.5 6.5-1.4-1.4L8.6 10 2.1 3.5z"/></svg>
+    </button>
+    <nav class="main-nav" id="main-nav" aria-label="Primary Site Navigation">
+      <ul>
+          <li><a href="http://wp.lancs.ac.uk/mortlab">Home</a></li>
+          <li><a href="https://wp.lancs.ac.uk/mortlab/members/">Projects</a></li>
+          <li><a href="https://richiemort79.github.io/mortlab-gallery/">Gallery</a></li>
+          <li><a href="https://richiemort79.github.io/mortlab-publications/">Publications</a></li>
+          <li><a href="https://wp.lancs.ac.uk/mortlab/resources/">Resources</a></li>
+          <li><a href="https://wp.lancs.ac.uk/mortlab/mort-lab-code/">Code</a></li>
+          <li><a href="https://wp.lancs.ac.uk/mortlab/r26fucci2a-applications/">Fucci</a></li>
+          <li><a href="https://wp.lancs.ac.uk/mortlab/contact/">Contact</a></li>
+          <li><a href="https://wp.lancs.ac.uk/mortlab/profiles/">Profiles</a></li>
+          <li><a href="https://wp.lancs.ac.uk/mortlab/outreach/">Outreach</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="wrap">
+    <h1>Fucci track viewer</h1>
+    <p class="intro">Shows each tracked cell in its movie, beside its <a href="https://github.com/richiemort79/fucci_tools" target="_blank" rel="noopener">Fucci_Tools</a> trace. Files stay in your browser.</p>
+    <p class="notice"><b>Research software: use at your own risk.</b> Read <a href="#about" onclick="document.getElementById('about').open = true">About the viewer</a> for its limits.</p>
+
+    <div class="app">
+      <aside class="panel" id="controls">
+        <fieldset>
+          <legend>Data</legend>
+          <div id="drop" tabindex="0" role="button" title="A multichannel TIFF from ImageJ, its Fucci_Tools results table and, if you have it, the Calls CSV from the analysis page">Drop the movie and results table<br>or click to choose</div>
+          <input type="file" id="file" accept=".tif,.tiff,.csv,.xls,.txt,.tsv" multiple hidden>
+          <div id="inputs"></div>
+          <div id="imageCtl" hidden><label for="image" class="exlabel" title="The table holds tracks from several movies">Tracks from</label><select id="image"></select></div>
+          <div id="dataSummary"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Calibration</legend>
+          <div class="ctl"><label for="dt">Time step (min)</label><input type="number" id="dt" min="0.01" step="any" value="20"></div>
+          <div class="ctl"><label for="cal">Pixel size (µm/px)</label><input type="number" id="cal" min="0.0001" step="any" value="1"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Channels</legend>
+          <div class="chmap" id="chmap"></div>
+        </fieldset>
+        <fieldset>
+          <legend>View</legend>
+          <div class="ctl"><label for="crop">Width shown (µm)</label><input type="number" id="crop" min="5" step="5" value="30"></div>
+          <div class="ctl"><label for="fps">Frames per second</label><input type="number" id="fps" min="1" max="30" step="1" value="8"></div>
+          <div class="ctl check"><input type="checkbox" id="marks" checked><label for="marks">Mark tracked cells</label></div>
+          <div class="ctl check"><input type="checkbox" id="outl" checked><label for="outl" title="White: found in this frame. Orange: estimated from the frames around it">Outline the nucleus</label></div>
+        </fieldset>
+      </aside>
+
+      <section>
+        <div class="viewer"><div id="v-cell"></div><div id="v-cells"></div></div>
+        <div id="v-trace"></div>
+      </section>
+    </div>
+
+    <div class="below">
+      <details class="about" id="about">
+        <summary>About the viewer</summary>
+        <div class="about-grid">
+          <section>
+            <h4>Movie</h4>
+            <p>An uncompressed multichannel TIFF saved from ImageJ (File › Save As › Tiff), in its original size and bit depth. Do not merge the channels to RGB.
+            Only the part of each frame around the cell is read, so the size of the movie matters little. Z-slices are shown as a maximum projection.</p>
+          </section>
+          <section>
+            <h4>Tracks</h4>
+            <p>A <a href="https://github.com/richiemort79/fucci_tools" target="_blank" rel="noopener">Fucci_Tools</a> results table made from that movie: <code>Image_ID, Track, Frame, X, Y, Ch1_Mean…</code>, with frames from 1 and positions in pixels.
+            For the phases, add the <b>Calls CSV</b> from the Phase lengths tab of the <a href="https://richiemort79.github.io/mortlab-fucci-analysis/">analysis page</a>.</p>
+          </section>
+          <section>
+            <h4>Do they match?</h4>
+            <p>Intensities are measured in the movie at up to 160 tracked points and compared with the table. <i>r</i> is the correlation of the second-best channel, so one channel agreeing by chance is not enough; 0.9 or more counts as a match.
+            It tests the tracks as a whole, not each cell.</p>
+          </section>
+          <section>
+            <h4>What is shown</h4>
+            <p>The view follows the cell, with three more frames at each end to show its divisions. A dashed circle means there is no tracked point in that frame.
+            The channel bar works as in the <a href="https://richiemort79.github.io/mortlab-fucci-sim/">simulator</a>: keys 1–4 switch channels and S splits them.
+            Brightness is set once per channel for the whole movie. The trace is the table's own values, not smoothed, each channel scaled 0–1 for this cell. </p>
+          </section>
+          <section>
+            <h4>The outline</h4>
+            <p>The nuclear channels are blurred and added, and the nucleus is the area around the tracked point brighter than half its value there, with less weight beyond 9 µm from the point, cut from any nucleus it touches.
+            Where it is too dim, or its area is out of step with the 25 frames either side by more than 1.5 times, the outline is estimated: from a good frame up to 3 away, or else a circle of the usual area.
+            This is common in the first hours after division. Outlines are only for display: nothing is measured from them.</p>
+          </section>
+        </div>
+      </details>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap"><p>Copyright © 2026 <a href="https://wp.lancs.ac.uk/mortlab/">The Mort Lab</a></p></div>
+</footer>
+
+<script>
+(function () {
+  var toggle = document.getElementById("menu-toggle"), nav = document.getElementById("main-nav");
+  toggle.addEventListener("click", function () {
+    var open = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    nav.classList.toggle("open", open);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && nav.classList.contains("open")) { toggle.click(); toggle.focus(); }
+  });
+})();
+</script>
+<script src="plot.js?v=202612291810"></script>
+<script src="tiff.js?v=202612291810"></script>
+<script src="viewer.js?v=202612291810"></script>
+<script src="app.js?v=202612291810"></script>
+</body>
+</html>

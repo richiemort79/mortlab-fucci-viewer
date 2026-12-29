@@ -1,0 +1,25 @@
+# Fucci track viewer
+
+Shows each tracked cell in its movie, beside its [Fucci_Tools](https://github.com/richiemort79/fucci_tools) trace, to check tracking and phase calls by eye. It runs in the browser: open `index.html`. Files are read locally and never uploaded.
+
+> **Research software: use at your own risk.**
+
+It needs:
+- the movie, as an uncompressed multichannel TIFF from ImageJ, not cropped or resized since tracking
+- its Fucci_Tools results table
+- optionally, the *Calls CSV* from the [analysis page](https://richiemort79.github.io/mortlab-fucci-analysis/), to show the phases
+
+The page measures intensities at the tracked points and says whether the table and movie belong together.
+
+It outlines the nucleus in each frame (for display only), and makes montages of a cell, merged or with a row per channel, to export as PNG.
+
+## Code
+
+- `viewer.js`: reading and drawing one cell from a movie, the nucleus outline and the match check. It does not depend on the page, so it can be used in the analysis page.
+- `tiff.js`: the TIFF reader, from the [lineage page](https://github.com/richiemort79/mortlab-fucci-lineages), with a function to read part of a plane.
+- `plot.js`: plotting helpers shared with the other pages.
+- `app.js`: this page.
+
+## Licence
+
+MIT
