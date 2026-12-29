@@ -60,7 +60,8 @@ async function displayRanges(T) {
    the region around that point brighter than half its value there, with less weight further from the point, cut from any nucleus it touches at the narrowest place
    between them. A frame where the nucleus is too dim, or its area is more than 1.5 times out of step with the 25 frames either
    side, is marked est (estimated) and takes the outline of the nearest good frame up to 3 away, or else a circle of the usual
-   area. Returns one { m: mask, est } per position, or null. */
+   area. With a constant nuclear marker (H2B, H1.0) that channel is used on its own, and the others only where it is too dim; a
+   nucleus may then also shrink to a quarter, as chromatin does when it condenses for division. Returns one { m: mask, est } per position, or null. */
 function blur(a, n, sd) {
   const h = Math.ceil(2.5 * sd), w = Array.from({ length: 2 * h + 1 }, (_, i) => Math.exp(-((i - h) ** 2) / (2 * sd * sd)));
   const pass = (src, sx, sy) => {
@@ -92,10 +93,11 @@ function segmentOne(px, n, chans, ranges, cal) {
   if (!any) return null;
   // weighted by distance from the tracked point: fully to 9 µm (half the length of a nucleus), then falling off. Capped at the
   // nucleus's own brightness, so a bright neighbour cannot make up for being further away
-  const own = centre(S), on = new Uint8Array(n * n);
+  // The weight is applied after touching nuclei are separated, which needs to see the whole of each
+  const own = centre(S), on = new Uint8Array(n * n), near = new Uint8Array(n * n);
   for (let i = 0; i < n * n; i++) {
     const d = Math.max(0, Math.hypot(i % n - mid, Math.floor(i / n) - mid) * cal - 9);
-    on[i] = Math.min(S[i], own) * Math.exp(-d * d / 18) > own / 2 ? 1 : 0;
+    on[i] = S[i] > own / 2 ? 1 : 0; near[i] = Math.min(S[i], own) * Math.exp(-d * d / 18) > own / 2 ? 1 : 0;
   }
   // distance to the edge, then a watershed on it: regions grow from the deepest pixels out, and two of them only join if the neck
   // between them is nearly as wide as the smaller one
@@ -109,31 +111,31 @@ function segmentOne(px, n, chans, ranges, cal) {
   order.sort((a, b) => D[b] - D[a]);
   const lab = new Int32Array(n * n).fill(-1), up = [], peak = [], root = i => { while (up[i] !== i) i = up[i]; return i; };
   for (const i of order) {
-    const x = i % n, near = new Set();
-    for (const j of [x ? i - 1 : -1, x < n - 1 ? i + 1 : -1, i - n, i + n]) if (j >= 0 && j < n * n && lab[j] >= 0) near.add(root(lab[j]));
-    if (!near.size) { lab[i] = up.length; up.push(up.length); peak.push(D[i]); continue; }
-    const g = [...near].sort((a, b) => peak[b] - peak[a]); lab[i] = g[0];
+    const x = i % n, by = new Set();
+    for (const j of [x ? i - 1 : -1, x < n - 1 ? i + 1 : -1, i - n, i + n]) if (j >= 0 && j < n * n && lab[j] >= 0) by.add(root(lab[j]));
+    if (!by.size) { lab[i] = up.length; up.push(up.length); peak.push(D[i]); continue; }
+    const g = [...by].sort((a, b) => peak[b] - peak[a]); lab[i] = g[0];
     for (const o of g.slice(1)) if (D[i] > 0.75 * peak[o]) up[o] = g[0];
   }
   let seed = -1, best = 1e9;   // the region at the tracked point, or the nearest within 2 µm
   for (const i of order) { const d = Math.hypot(i % n - mid, Math.floor(i / n) - mid); if (d < best) { best = d; seed = root(lab[i]); } }
   if (best > 2 / cal) return null;
   const m = new Uint8Array(n * n); let area = 0, touches = false;
-  for (const i of order) if (root(lab[i]) === seed) { m[i] = 1; area++; const x = i % n; if (!x || x === n - 1 || i < n || i >= n * (n - 1)) touches = true; }
+  for (const i of order) if (near[i] && root(lab[i]) === seed) { m[i] = 1; area++; const x = i % n; if (!x || x === n - 1 || i < n || i >= n * (n - 1)) touches = true; }
   if (touches) return null;
   const f = blur(m, n, Math.max(1, 0.9 / cal)); area = 0;   // smooth the outline and close pinholes
   for (let i = 0; i < n * n; i++) { m[i] = f[i] > 0.5 ? 1 : 0; area += m[i]; }
   return { m, area };
 }
-function segmentTrack(C, chans, ranges, cal) {
-  const n = C.size, um = cal * cal, got = C.px.map(p => p && segmentOne(p, n, chans, ranges, cal));
+function segmentTrack(C, chans, ranges, cal, marker = -1) {
+  const n = C.size, um = cal * cal, got = C.px.map(p => p && (marker >= 0 && segmentOne(p, n, [marker], ranges, cal) || segmentOne(p, n, chans, ranges, cal)));
   const med = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
   const plausible = got.map(g => g && g.area * um > 20 && g.area * um < 600 ? g : null);
   const usual = plausible.map((_, k) => {
     const v = []; for (let j = Math.max(0, k - 25); j <= Math.min(got.length - 1, k + 25); j++) if (plausible[j]) v.push(plausible[j].area);
     return v.length ? med(v) : 0;
   });
-  const ok = plausible.map((g, k) => !!g && g.area < 1.5 * usual[k] && g.area > usual[k] / 1.5);
+  const ok = plausible.map((g, k) => !!g && g.area < 1.5 * usual[k] && g.area > usual[k] / (marker >= 0 ? 4 : 1.5));
   return plausible.map((g, k) => {
     if (ok[k]) return { m: g.m, est: false, area: g.area * um };
     for (let d = 1; d <= 3; d++) for (const j of [k - d, k + d]) if (ok[j]) return { m: plausible[j].m, est: true, area: plausible[j].area * um };

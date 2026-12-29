@@ -9,6 +9,10 @@ const ROLES = [
   { k: 'cyan', name: 'Cyan', def: 1 }, { k: 'green', name: 'Green', def: 2 }, { k: 'red', name: 'Red', def: 3 },
   { k: 'fred', name: 'Far-red', def: 0 }, { k: 'bright', name: 'Bright', def: 4 },
 ];
+// the reporters, as on the analysis page, and what the blue channel is in each: a constant nuclear marker finds the nucleus by
+// itself; cilia are not the nucleus, so they are never used to find it nor hidden with the background
+const BLUE = { sa: null, ca: null, h2bsa: { name: 'H2B', nucleus: true }, h1ca: { name: 'H1.0', nucleus: true }, qucci: { name: 'p27K⁻' }, arl: { name: 'Arl13b', cilia: true } };
+const blue = () => BLUE[$('reporter').value] || {};
 const CALL_COL = { R: 'red', Y: 'yellow', G: 'green', B: 'blue', W: 'white' };
 const PW = 1000, PM = { l: 46, r: 10 };   // the trace's width and margins: the film strip lines up with them
 
@@ -60,6 +64,12 @@ function readTable(name, text) {
   const used = cols.map(c => c[0]).filter(c => tracks.some(t => t.ch[c].some(v => v > 0)));
   table = { name, tracks, chans: used, images: [...new Set(tracks.map(t => t.image))] };
 }
+// the reporter, where the table says: a simulator table names it, cilia lengths mean Arl13b, and file names often say
+function guessReporter() {
+  const s = table.images.join(' ') + ' ' + table.name, sim = /FucciSim_([a-z0-9]+)_/i.exec(s);
+  const g = sent && sent.preset in BLUE ? sent.preset : sim && sim[1].toLowerCase() in BLUE ? sim[1].toLowerCase() : table.chans.includes(LEN) || /arl13b/i.test(s) ? 'arl' : /h2b/i.test(s) ? 'h2bsa' : /h1\.0/i.test(s) ? 'h1ca' : /qucci/i.test(s) ? 'qucci' : '';
+  if (g) $('reporter').value = g;
+}
 const nameOrder = (a, b) => parseInt(a.name, 10) - parseInt(b.name, 10) || (a.name < b.name ? -1 : 1);
 const imageTracks = () => table ? table.tracks.filter(t => t.image === $('image').value).sort(nameOrder) : [];
 
@@ -95,6 +105,7 @@ function calibrate() {
   if (sent && dt && off(sent.dt, dt)) warns.push(`The analysis page has a time step of ${sent.dt} min, but the movie says ${dt}.`);
 }
 async function loaded(newTable) {
+  if (newTable) guessReporter();
     const imgs = table ? table.images : [], same = want && newTable && imgs.includes(want.image) ? want.image : T && imgs.find(i => stem(i) === stem(T.name));
     if (newTable) $('image').innerHTML = imgs.map(i => `<option value="${esc(i)}">${esc(i || table.name)}</option>`).join('');
     if (same) $('image').value = same;
@@ -143,6 +154,7 @@ function summary() {
   const n = imageTracks().length;
   $('dataSummary').innerHTML = (T ? `<b>${T.W} × ${T.H}</b> px · ${T.channels} channel${T.channels === 1 ? '' : 's'} · ${T.frames} frames${T.slices > 1 ? ` · ${T.slices} slices, maximum projection` : ''}` : '') +
     (n ? `<div><b>${n}</b> tracks</div>` : '') + verdict() + warns.map(w => `<div class="warn">${esc(w)}</div>`).join('') +
+    (n && !$('reporter').value ? '<div class="warn">Choose the reporter under Calibration, so the nucleus is found from the right channels.</div>' : '') +
     (calls && n && !imageTracks().some(t => t.frames.some(f => callOf(t, f) !== undefined)) ? '<div class="warn">None of the phase calls are for these tracks.</div>' : '');
 }
 
@@ -151,12 +163,12 @@ function summary() {
 function buildChannels() {
   const n = T ? T.channels : 4, at = c => { const b = good() && match.best.find(q => q.ch === c && q.r > 0.9); return b ? b.c + 1 : c <= n ? c : 0; };
   $('chmap').innerHTML = '<span></span><span class="h">colour</span><span class="h">channel</span><span class="h" title="Set once for the whole movie, so dim nuclei look dim">brightness</span>' + ROLES.map(r => {
-    const v = at(tch(r));
+    const v = r.k === 'cyan' && /^(sa|ca)$/.test($('reporter').value) ? 0 : at(tch(r));   // two-colour reporters have no blue
     return `<span class="dot" style="background:${col(r.k)}"></span><span>${r.name}</span><select id="ch-${r.k}" aria-label="${r.name} channel">${Array.from({ length: n + 1 }, (_, c) => `<option value="${c}"${c === v ? ' selected' : ''}>${c ? 'Ch' + c : '–'}</option>`).join('')}</select><input type="range" id="br-${r.k}" aria-label="${r.name} brightness" min="-3" max="3" step="0.25" value="0">`;
   }).join('');
 }
 const channels = all => ROLES.filter(r => +$('ch-' + r.k).value && (all || V.on[r.k]))
-  .map((r, i, a) => ({ role: r.k, name: r.name, c: +$('ch-' + r.k).value - 1, gain: 2 ** +$('br-' + r.k).value, dim: !all && r.k === 'bright' && a.length > 1 ? 0.35 : 1, free: r.k === 'cyan' && table && table.chans.includes(LEN) })).sort((a, b) => a.c - b.c);   // brightfield under fluorescence is dimmed
+  .map((r, i, a) => ({ role: r.k, name: r.k === 'cyan' && blue().name || r.name, c: +$('ch-' + r.k).value - 1, gain: 2 ** +$('br-' + r.k).value, dim: !all && r.k === 'bright' && a.length > 1 ? 0.35 : 1, free: r.k === 'cyan' && !!blue().cilia })).sort((a, b) => a.c - b.c);   // brightfield under fluorescence is dimmed
 // the simulator's channel bar and keys
 function channelBar() {
   const bar = $('channelbar'); if (!bar) return;
@@ -182,7 +194,11 @@ const viewSize = () => px(num('crop', 30)), cropSize = () => Math.max(px(60), vi
 const M = { on: { green: true, red: true }, grey: false, every: 0, rows: 'merge', only: true, outline: true, labels: true, phase: true, bar: true, white: false };
 const montageAt = () => { const at = C.path.map((p, i) => i).filter(i => C.path[i].i >= 0), n = M.every || Math.max(1, Math.ceil(at.length / 14)); return { n, at: at.filter((_, i) => i % n === 0) }; };
 // the channels that mark the nucleus: not brightfield, nor cyan when it is the cilia
-const outline = () => { if (C && C.px.every(Boolean)) C.seg = segmentTrack(C, channels(true).filter(c => c.role !== 'bright' && !c.free).map(c => c.c), ranges, num('cal', 1)); };
+const outline = () => {
+  if (!C || !C.px.every(Boolean)) return;
+  const all = channels(true), cy = all.find(c => c.role === 'cyan'), use = all.filter(c => c.role !== 'bright' && (c !== cy || (blue().name && !c.free)));
+  C.seg = segmentTrack(C, use.map(c => c.c), ranges, num('cal', 1), cy && blue().nucleus ? cy.c : -1);
+};
 async function show(t) {
   const me = ++job, live = () => me === job;
   stop(); cell = t; C = null; k = 0;
@@ -256,7 +272,7 @@ function trace() {
     if (!(hi > lo)) return;
     layers.push({ line: true, x: X, y: v.map(q => (q - lo) / (hi - lo)), c, w: 1.6, dash }); legend.push([c, nm]);
   };
-  for (const r of ROLES) if (r.k !== 'bright' && tch(r) && table.chans.includes(tch(r)) && !(r.k === 'cyan' && cil)) line(cell.ch[tch(r)], col(r.k), r.name);
+  for (const r of ROLES) if (r.k !== 'bright' && tch(r) && table.chans.includes(tch(r)) && !(r.k === 'cyan' && cil)) line(cell.ch[tch(r)], col(r.k), r.k === 'cyan' && blue().name || r.name);
   if (cil) line(cell.ch[LEN].map(v => v > 0 ? v : NaN), col('cyan'), 'Cilia length', '5 3', 0);
   let y0 = -0.03;
   if (calls) {
@@ -396,6 +412,7 @@ $('controls').addEventListener('input', e => { if (/^br-|^marks$|^outl$/.test(e.
 $('controls').addEventListener('change', e => {
   const id = e.target.id;
   if (id === 'image') newPair();
+  else if (id === 'reporter') { buildChannels(); outline(); summary(); const at = k; stop(); draw(); k = at; frame(); }
   else if (/^ch-/.test(id)) { channelBar(); montageBar(); outline(); frame(); strip(); }
   else if (id === 'fps' && timer) { stop(); play(); }
   else if (id === 'dt') { const at = k; draw(); k = at; frame(); }
@@ -430,10 +447,10 @@ if (window.opener) {
     const d = e.data;
     if (e.source !== window.opener || !d || !/^fucci-(tracks|calls)$/.test(d.type) || (d.type === 'fucci-calls' && !sent)) return;
     reply('fucci-viewer-got');
-    const isNew = d.type === 'fucci-tracks' && (!sent || sent.csv !== d.csv), ch0 = sent && JSON.stringify(sent.ch);
+    const isNew = d.type === 'fucci-tracks' && (!sent || sent.csv !== d.csv), ch0 = sent && JSON.stringify([sent.ch, sent.preset]);
     warns = [];
     try { if (isNew) readTable('from the analysis page', String(d.csv)); } catch (err) { warns = [`Tracks from the analysis page: ${err.message}`]; summary(); return; }
-    sent = { csv: isNew ? d.csv : sent.csv, dt: +d.dt || 20, cal: +d.cal || 1, ch: d.ch || {} };
+    sent = { csv: isNew ? d.csv : sent.csv, dt: +d.dt || 20, cal: +d.cal || 1, ch: d.ch || {}, preset: d.preset };
     calls = null;
     if (d.calls) readTable('from the analysis page', String(d.calls));
     calibrate();
@@ -441,7 +458,7 @@ if (window.opener) {
     if (isNew) { await loaded(true); return; }
     const other = want && d.type === 'fucci-tracks' && table.tracks.find(t => t.image === want.image && t.name === want.name);
     if (other && other.image !== $('image').value) { $('image').value = other.image; await newPair(); return; }
-    if (JSON.stringify(sent.ch) !== ch0) { buildChannels(); outline(); }
+    if (JSON.stringify([sent.ch, sent.preset]) !== ch0) { guessReporter(); buildChannels(); outline(); }
     summary();
     if (T && other && other !== cell) { show(other); return; }
     const playing = !!timer; stop(); draw(); if (playing) play();

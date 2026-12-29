@@ -6,7 +6,7 @@
 <title>Fucci Track Viewer – The Mort Lab</title>
 <link rel="icon" href="https://wp.lancs.ac.uk/mortlab/files/2019/11/cropped-logo-2-270x270.png">
 <!-- bump the ?v= stamps whenever a script or style.css changes, so a browser never pairs this page with a cached old one -->
-<link rel="stylesheet" href="style.css?v=202612292100">
+<link rel="stylesheet" href="style.css?v=202612301030">
 </head>
 <body>
 <header class="site-header">
@@ -52,6 +52,7 @@
         </fieldset>
         <fieldset>
           <legend>Calibration</legend>
+          <div class="ctl"><label for="reporter" title="Sets what the blue channel is. H2B and H1.0 mark the nucleus all through the cycle, so they are used to outline it">Reporter</label><select id="reporter"><option value="">Choose…</option><option value="sa">Fucci(SA)</option><option value="h2bsa">H2B-Fucci(SA)</option><option value="ca">Fucci(CA)</option><option value="h1ca">H1.0-Fucci(CA)</option><option value="qucci">Qucci</option><option value="arl">Arl13b-Fucci(SA)</option></select></div>
           <div class="ctl"><label for="dt">Time step (min)</label><input type="number" id="dt" min="0.01" step="any" value="20"></div>
           <div class="ctl"><label for="cal">Pixel size (µm/px)</label><input type="number" id="cal" min="0.0001" step="any" value="1"></div>
         </fieldset>
@@ -101,7 +102,7 @@
           </section>
           <section>
             <h4>The outline</h4>
-            <p>The nuclear channels are blurred and added, and the nucleus is the area around the tracked point brighter than half its value there, with less weight beyond 9 µm from the point, cut from any nucleus it touches.
+            <p>With H2B or H1.0 the nucleus is found from that channel alone; otherwise from green and red (and p27K⁻ for Qucci), never from Arl13b. The channels are blurred and added, and the nucleus is the area around the tracked point brighter than half its value there, with less weight beyond 9 µm from the point, cut from any nucleus it touches.
             Where it is too dim, or its area is out of step with the 25 frames either side by more than 1.5 times, the outline is estimated: from a good frame up to 3 away, or else a circle of the usual area.
             This is common in the first hours after division. Outlines are only for display: nothing is measured from them.</p>
           </section>
@@ -128,10 +129,10 @@
   });
 })();
 </script>
-<script src="plot.js?v=202612292100"></script>
-<script src="tiff.js?v=202612292100"></script>
-<script src="example.js?v=202612292100"></script>
-<script src="viewer.js?v=202612292100"></script>
-<script src="app.js?v=202612292100"></script>
+<script src="plot.js?v=202612301030"></script>
+<script src="tiff.js?v=202612301030"></script>
+<script src="example.js?v=202612301030"></script>
+<script src="viewer.js?v=202612301030"></script>
+<script src="app.js?v=202612301030"></script>
 </body>
 </html>
