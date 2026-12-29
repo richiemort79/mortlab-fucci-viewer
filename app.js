@@ -16,12 +16,15 @@ const V = { on: { green: true, red: true }, grey: false, split: false };   // th
 let T = null, ranges = null;              // the movie
 let table = null;                         // { name, tracks, chans, images }
 let calls = null;                         // { name, map: "image|track|frame" → call, names: call → phase }
+let sent = null, want = null;             // from the analysis page: { csv, dt, cal, ch }, and the cell to show
 let match = null;
 let cell = null, C = null, k = 0;         // the cell shown, its crops, and the position in them
 let job = 0, timer = 0;                   // job: goes up when another cell is chosen, so an unfinished read stops
 
 /* ---------------- reading tables ---------------- */
 const stem = s => String(s).replace(/\.(ome\.)?(tiff?|nd2|czi|lif|csv|xls|txt)$/i, '').trim().toLowerCase();
+const tch = r => sent ? sent.ch[r.k] || 0 : r.def;   // the table's channel for a colour
+const callOf = (t, f) => calls && calls.map.get(t.key + '|' + (f - t.off));
 function readTable(name, text) {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
   if (lines.length < 2) throw new Error('no data rows');
@@ -52,6 +55,8 @@ function readTable(name, text) {
     return { key: t.key, image: t.image, name: t.name, frames: fr, x: q.map(r => r[0]), y: q.map(r => r[1]), ch: Object.fromEntries(cols.map(([c], i) => [c, q.map(r => r[i + 2])])) };
   });
   if (!tracks.length) throw new Error('no tracks');
+  for (const t of tracks) t.off = tracks.some(q => q.image === t.image && q.frames[0] === 0) ? 1 : 0;   // TrackMate counts frames from 0
+  for (const t of tracks) if (t.off) t.frames = t.frames.map(f => f + 1);
   const used = cols.map(c => c[0]).filter(c => tracks.some(t => t.ch[c].some(v => v > 0)));
   table = { name, tracks, chans: used, images: [...new Set(tracks.map(t => t.image))] };
 }
@@ -72,24 +77,29 @@ async function addFiles(files) {
       } else {
         const before = table;
         readTable(f.name, await f.text());
-        if (table !== before) newTable = true;
+        if (table !== before) { newTable = true; sent = want = null; }
       }
     } catch (e) { warns.push(`${f.name}: ${e.message}`); }
   }
-  if (newMovie) {
-    const known = Number.isFinite(T.cal);
-    $('cal').value = known ? +T.cal.toFixed(4) : 1;
-    if (!known) warns.push('The movie does not give its pixel size: enter it under Calibration.');
-    if (T.finterval > 0) $('dt').value = +(T.finterval / 60).toFixed(2);
-    else warns.push('The movie does not give its time step: enter it under Calibration.');
-  }
-  if (newTable || newMovie) {
-    const imgs = table ? table.images : [], same = T && imgs.find(i => stem(i) === stem(T.name));
+  if (newMovie) calibrate();
+  if (newTable || newMovie) await loaded(newTable);
+  else { summary(); draw(); }
+}
+// the movie's own calibration, or else the analysis page's
+function calibrate() {
+  if (!T) { if (sent) { $('cal').value = sent.cal; $('dt').value = sent.dt; } return; }
+  const cal = T.cal > 0 ? +T.cal.toFixed(4) : 0, dt = T.finterval > 0 ? +(T.finterval / 60).toFixed(2) : 0, off = (a, b) => Math.abs(a / b - 1) > 0.02;
+  if (cal || sent) $('cal').value = cal || sent.cal; else { $('cal').value = 1; warns.push('The movie does not give its pixel size: enter it under Calibration.'); }
+  if (dt || sent) $('dt').value = dt || sent.dt; else warns.push('The movie does not give its time step: enter it under Calibration.');
+  if (sent && cal && off(sent.cal, cal)) warns.push(`The analysis page has ${sent.cal} µm/px, but the movie says ${cal}.`);
+  if (sent && dt && off(sent.dt, dt)) warns.push(`The analysis page has a time step of ${sent.dt} min, but the movie says ${dt}.`);
+}
+async function loaded(newTable) {
+    const imgs = table ? table.images : [], same = want && newTable && imgs.includes(want.image) ? want.image : T && imgs.find(i => stem(i) === stem(T.name));
     if (newTable) $('image').innerHTML = imgs.map(i => `<option value="${esc(i)}">${esc(i || table.name)}</option>`).join('');
     if (same) $('image').value = same;
     $('imageCtl').hidden = imgs.length < 2;
     await newPair();
-  } else { summary(); draw(); }
 }
 async function newPair() {
   cell = C = match = null; job++; stop();
@@ -99,7 +109,7 @@ async function newPair() {
   }
   buildChannels(); summary(); draw();
   const first = imageTracks();
-  if (T && first.length) await show(first.find(t => /[a-z]$/i.test(t.name)) || first[0]);
+  if (T && first.length) await show(want && first.find(t => t.image === want.image && t.name === want.name) || first.find(t => /[a-z]$/i.test(t.name)) || first[0]);
 }
 const status = s => { $('dataSummary').textContent = s; };
 const good = () => match && match.score >= 0.9;
@@ -109,6 +119,8 @@ function verdict() {
   if (!Number.isFinite(m.score)) return `<div class="warn">Not enough intensities to check that the tracks match this movie.${lost}</div>`;
   if (m.shift) return `<div class="warn">The tracks fit better one frame ${m.shift < 0 ? 'earlier' : 'later'} (r = ${fx(m.score, 3)} as they are).${lost}</div>`;
   if (good()) return `<div><span class="good">✓</span> Tracks match the movie (r = ${fx(m.score, 3)})${lost ? `<span class="warn">.${lost}</span>` : ''}</div>`;
+  const img = $('image').value;
+  if (img && stem(img) !== stem(T.name)) return `<div class="warn">These tracks are from <b>${esc(img)}</b>: choose that movie.</div>`;
   return `<div class="warn"><b>The tracks do not match this movie</b> (r = ${fx(m.score, 3)}). It may be another movie, or cropped, resized or drift-corrected after tracking.${lost}</div>`;
 }
 function summary() {
@@ -117,7 +129,7 @@ function summary() {
   const n = imageTracks().length;
   $('dataSummary').innerHTML = (T ? `<b>${T.W} × ${T.H}</b> px · ${T.channels} channel${T.channels === 1 ? '' : 's'} · ${T.frames} frames${T.slices > 1 ? ` · ${T.slices} slices, maximum projection` : ''}` : '') +
     (n ? `<div><b>${n}</b> tracks</div>` : '') + verdict() + warns.map(w => `<div class="warn">${esc(w)}</div>`).join('') +
-    (calls && n && !imageTracks().some(t => t.frames.some(f => calls.map.has(t.key + '|' + f))) ? '<div class="warn">None of the phase calls are for these tracks.</div>' : '');
+    (calls && n && !imageTracks().some(t => t.frames.some(f => callOf(t, f) !== undefined)) ? '<div class="warn">None of the phase calls are for these tracks.</div>' : '');
 }
 
 /* ---------------- channels ---------------- */
@@ -125,7 +137,7 @@ function summary() {
 function buildChannels() {
   const n = T ? T.channels : 4, at = c => { const b = good() && match.best.find(q => q.ch === c && q.r > 0.9); return b ? b.c + 1 : c <= n ? c : 0; };
   $('chmap').innerHTML = '<span></span><span class="h">colour</span><span class="h">channel</span><span class="h" title="Set once for the whole movie, so dim nuclei look dim">brightness</span>' + ROLES.map(r => {
-    const v = at(r.def);
+    const v = at(tch(r));
     return `<span class="dot" style="background:${col(r.k)}"></span><span>${r.name}</span><select id="ch-${r.k}" aria-label="${r.name} channel">${Array.from({ length: n + 1 }, (_, c) => `<option value="${c}"${c === v ? ' selected' : ''}>${c ? 'Ch' + c : '–'}</option>`).join('')}</select><input type="range" id="br-${r.k}" aria-label="${r.name} brightness" min="-3" max="3" step="0.25" value="0">`;
   }).join('');
 }
@@ -153,7 +165,7 @@ const num = (id, d) => { const v = parseFloat($(id).value); return v > 0 ? v : d
 const px = um => Math.min(400, Math.max(16, 2 * Math.round(um / num('cal', 1) / 2)));
 const viewSize = () => px(num('crop', 30)), cropSize = () => Math.max(px(60), viewSize());   // at least 60 µm is read, to find the nucleus against its background
 // the montage's settings; every: show every nth frame, 0 = as many as make about 14 pictures
-const M = { on: { green: true, red: true }, grey: false, every: 0, rows: 'merge', only: true, outline: false, labels: true, phase: true, bar: true, white: false };
+const M = { on: { green: true, red: true }, grey: false, every: 0, rows: 'merge', only: true, outline: true, labels: true, phase: true, bar: true, white: false };
 const montageAt = () => { const at = C.path.map((p, i) => i).filter(i => C.path[i].i >= 0), n = M.every || Math.max(1, Math.ceil(at.length / 14)); return { n, at: at.filter((_, i) => i % n === 0) }; };
 // the channels that mark the nucleus: not brightfield, nor cyan when it is the cilia
 const outline = () => { if (C && C.px.every(Boolean)) C.seg = segmentTrack(C, channels(true).filter(c => c.role !== 'bright' && !c.free).map(c => c.c), ranges, num('cal', 1)); };
@@ -183,7 +195,7 @@ const link = t => `<button type="button" class="mini" data-cell="${esc(t.key)}">
 
 function draw() {
   const el = $('v-cell'), list = imageTracks();
-  if (!T || !table) { el.innerHTML = '<div class="panel empty">Load a movie and its results table.</div>'; $('v-cells').innerHTML = $('v-trace').innerHTML = ''; return; }
+  if (!T || !table) { el.innerHTML = `<div class="panel empty">${table ? `Now choose the movie${want || table.images.length === 1 ? `: ${esc(stem(want ? want.image : $('image').value) || '')}` : ''} (TIFF).` : 'Load a movie and its results table.'}</div>`; $('v-cells').innerHTML = $('v-trace').innerHTML = ''; return; }
   if (cell && C) {
     const [mum, kids] = family(cell), dt = num('dt', 20) / 60, last = cell.frames[cell.frames.length - 1], i = list.indexOf(cell);
     const key = calls ? `<span class="callkey">${[...calls.names].filter(q => CALL_COL[q[0]]).sort((a, b) => 'BRYGW'.indexOf(a[0]) - 'BRYGW'.indexOf(b[0])).map(([c, nm]) => `<span><i style="background:${col(CALL_COL[c])}"></i>${esc(nm)}</span>`).join('')}</span>` : '';
@@ -228,11 +240,11 @@ function trace() {
     if (!(hi > lo)) return;
     layers.push({ line: true, x: X, y: v.map(q => (q - lo) / (hi - lo)), c, w: 1.6, dash }); legend.push([c, nm]);
   };
-  for (const r of ROLES) if (r.k !== 'bright' && r.def && table.chans.includes(r.def) && !(r.k === 'cyan' && cil)) line(cell.ch[r.def], col(r.k), r.name);
+  for (const r of ROLES) if (r.k !== 'bright' && tch(r) && table.chans.includes(tch(r)) && !(r.k === 'cyan' && cil)) line(cell.ch[tch(r)], col(r.k), r.name);
   if (cil) line(cell.ch[LEN].map(v => v > 0 ? v : NaN), col('cyan'), 'Cilia length', '5 3', 0);
   let y0 = -0.03;
   if (calls) {
-    const rects = cell.frames.map((f, i) => [X[i] - dt / 2, X[i] + dt / 2, -0.15, -0.05, CALL_COL[calls.map.get(cell.key + '|' + f)]]).filter(r => r[4]).map(r => [...r.slice(0, 4), col(r[4])]);
+    const rects = cell.frames.map((f, i) => [X[i] - dt / 2, X[i] + dt / 2, -0.15, -0.05, CALL_COL[callOf(cell, f)]]).filter(r => r[4]).map(r => [...r.slice(0, 4), col(r[4])]);
     if (rects.length) { layers.push({ rects }); y0 = -0.18; }
   }
   return svgPlot({ id: 'pTrace', w: PW, h: 250, m: { ...PM, t: 8, b: 38 }, x: { min: a, max: b, label: 'Time (h)' }, y: { min: y0, max: 1.18, ticks: [0, 0.5, 1], label: 'Scaled intensity' }, layers, legend });
@@ -266,7 +278,7 @@ function montage(cv, w) {
   const base = rows.length * w;
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   at.forEach((q, i) => {
-    const x = x0 + i * w, f = C.path[q].f, call = phase && CALL_COL[calls.map.get(cell.key + '|' + f)];
+    const x = x0 + i * w, f = C.path[q].f, call = phase && CALL_COL[callOf(cell, f)];
     if (call) { g.fillStyle = col(call); g.fillRect(x, base, s, w * 0.07); }
     if (M.labels) { g.fillStyle = ink; g.fillText(fx((f - cell.frames[0]) * num('dt', 20) / 60, 1) + ' h', x + s / 2, base + w * (phase ? 0.3 : 0.2)); }
   });
@@ -336,7 +348,7 @@ function frame() {
     }
     g.restore();
   });
-  const call = calls && calls.names.get(calls.map.get(cell.key + '|' + p.f)), f0 = cell.frames[0], f1 = cell.frames[cell.frames.length - 1];
+  const call = calls && calls.names.get(callOf(cell, p.f)), f0 = cell.frames[0], f1 = cell.frames[cell.frames.length - 1];
   const now = `t = ${fx((p.f - f0) * num('dt', 20) / 60, 1)} h   frame ${p.f}${p.f < f0 ? '   before the track' : p.f > f1 ? '   after the track' : p.i < 0 ? '   gap in the track' : call ? '   ' + call : ''}`;
   font(12); g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(8 * dpr, 8 * dpr, g.measureText(now).width + 8 * dpr, 18 * dpr);
   g.fillStyle = '#f0f0f0'; g.fillText(now, 12 * dpr, 22 * dpr);
@@ -388,3 +400,31 @@ document.addEventListener('keydown', e => {
 });
 buildChannels(); summary(); draw();
 window.addEventListener('resize', () => { frame(); strip(); });
+
+/* ---------------- from the analysis page ----------------
+   Its 'Open in the track viewer' button opens this page, which asks for the tracks; they and the phase calls are then passed
+   from tab to tab. New calls follow when a setting changes there. Only the page that opened this one is listened to. */
+if (window.opener) {
+  const reply = type => { try { window.opener.postMessage({ type }, '*'); } catch (e) { /* the analysis page has gone */ } };
+  window.addEventListener('message', async e => {
+    const d = e.data;
+    if (e.source !== window.opener || !d || !/^fucci-(tracks|calls)$/.test(d.type) || (d.type === 'fucci-calls' && !sent)) return;
+    reply('fucci-viewer-got');
+    const isNew = d.type === 'fucci-tracks' && (!sent || sent.csv !== d.csv), ch0 = sent && JSON.stringify(sent.ch);
+    warns = [];
+    try { if (isNew) readTable('from the analysis page', String(d.csv)); } catch (err) { warns = [`Tracks from the analysis page: ${err.message}`]; summary(); return; }
+    sent = { csv: isNew ? d.csv : sent.csv, dt: +d.dt || 20, cal: +d.cal || 1, ch: d.ch || {} };
+    calls = null;
+    if (d.calls) readTable('from the analysis page', String(d.calls));
+    calibrate();
+    if (d.type === 'fucci-tracks') want = d.cell || null;
+    if (isNew) { await loaded(true); return; }
+    const other = want && d.type === 'fucci-tracks' && table.tracks.find(t => t.image === want.image && t.name === want.name);
+    if (other && other.image !== $('image').value) { $('image').value = other.image; await newPair(); return; }
+    if (JSON.stringify(sent.ch) !== ch0) { buildChannels(); outline(); }
+    summary();
+    if (T && other && other !== cell) { show(other); return; }
+    const playing = !!timer; stop(); draw(); if (playing) play();
+  });
+  reply('fucci-viewer-ready');
+}
