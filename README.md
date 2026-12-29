@@ -1,6 +1,8 @@
 # Fucci track viewer
 
-Shows each tracked cell in its movie, beside its [Fucci_Tools](https://github.com/richiemort79/fucci_tools) trace, to check tracking and phase calls by eye. It runs in the browser: open `index.html`. Files are read locally and never uploaded.
+**[▶ Open the track viewer](https://richiemort79.github.io/mortlab-fucci-viewer/)**: it runs in your browser, with nothing to install. Your files are read locally and never uploaded.
+
+Shows each tracked cell in its movie, beside its [Fucci_Tools](https://github.com/richiemort79/fucci_tools) trace, to check tracking and phase calls by eye.
 
 > **Research software: use at your own risk.**
 
@@ -8,6 +10,8 @@ It needs:
 - the movie, as an uncompressed multichannel TIFF from ImageJ, not cropped or resized since tracking
 - its Fucci_Tools results table
 - optionally, the *Calls CSV* from the [analysis page](https://richiemort79.github.io/mortlab-fucci-analysis/), to show the phases
+
+The analysis page can also send it the tracks and phases directly (*Open in the track viewer*).
 
 The page measures intensities at the tracked points and says whether the table and movie belong together.
 
