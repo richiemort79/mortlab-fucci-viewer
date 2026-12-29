@@ -13,10 +13,15 @@ The page measures intensities at the tracked points and says whether the table a
 
 It outlines the nucleus in each frame (for display only), and makes montages of a cell, merged or with a row per channel, to export as PNG.
 
+## Example data
+
+Twelve hand-tracked Arl13b-Fucci(SA) NIH 3T3 cells from one movie, as 60 µm crops around each cell. The crops are JPEG-compressed, for looking at rather than measuring. `tools/make_example.py` makes them from the movie.
+
 ## Code
 
 - `viewer.js`: reading and drawing one cell from a movie, the nucleus outline and the match check. It does not depend on the page, so it can be used in the analysis page.
 - `tiff.js`: the TIFF reader, from the [lineage page](https://github.com/richiemort79/mortlab-fucci-lineages), with a function to read part of a plane.
+- `example.js`: reads the example's crops in place of a movie.
 - `plot.js`: plotting helpers shared with the other pages.
 - `app.js`: this page.
 

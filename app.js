@@ -66,7 +66,7 @@ const imageTracks = () => table ? table.tracks.filter(t => t.image === $('image'
 /* ---------------- loading ---------------- */
 let warns = [];
 async function addFiles(files) {
-  warns = [];
+  warns = []; $('example').value = '';
   let newMovie = false, newTable = false;
   for (const f of files) {
     try {
@@ -101,19 +101,33 @@ async function loaded(newTable) {
     $('imageCtl').hidden = imgs.length < 2;
     await newPair();
 }
+// the example's crops, for its own table or for the same tracks sent by the analysis page
+async function loadExample() {
+  try {
+    warns = []; status('Loading the example…');
+    const t = await EXAMPLE.open(), keep = sent && table && table.images.includes(t.image);
+    T = t; ranges = t.ranges;
+    if (!keep) { sent = want = null; readTable('example', t.csv); readTable('example', t.calls); }
+    calibrate(); await loaded(!keep);
+  } catch (e) { warns = [e.message]; summary(); }
+}
+// crops only cover their own movie's tracks
+const wrongCrops = () => !!T && !!T.crops && !!table && $('image').value !== T.image;
 async function newPair() {
   cell = C = match = null; job++; stop();
-  if (T && table) {
+  if (T && table && !T.crops) {
     status('Checking the tracks against the movie…');
     match = await matchMovie(T, imageTracks(), table.chans.filter(c => c !== LEN));
   }
   buildChannels(); summary(); draw();
   const first = imageTracks();
-  if (T && first.length) await show(want && first.find(t => t.image === want.image && t.name === want.name) || first.find(t => /[a-z]$/i.test(t.name)) || first[0]);
+  if (T && first.length && !wrongCrops()) await show(want && first.find(t => t.image === want.image && t.name === want.name) || first.find(t => /[a-z]$/i.test(t.name)) || first[0]);
 }
 const status = s => { $('dataSummary').textContent = s; };
 const good = () => match && match.score >= 0.9;
 function verdict() {
+  if (wrongCrops()) return `<div class="warn">These tracks are from <b>${esc($('image').value)}</b>: choose that movie.</div>`;
+  if (T && T.crops) return '<div>Example: crops around each cell, compressed. For looking at, not measuring.</div>';
   if (!match) return '';
   const m = match, lost = m.out > 0.01 ? ` ${Math.round(100 * m.out)}% of the points are outside the movie.` : '';
   if (!Number.isFinite(m.score)) return `<div class="warn">Not enough intensities to check that the tracks match this movie.${lost}</div>`;
@@ -125,7 +139,7 @@ function verdict() {
 }
 function summary() {
   const row = (ok, what, name) => `<div class="inrow"><span class="${ok ? 'ok' : 'todo'}">${ok ? '✓' : '○'}</span> ${what}${name ? `: <span class="fname">${esc(name)}</span>` : ''}</div>`;
-  $('inputs').innerHTML = row(T, 'Movie (TIFF)', T && T.name) + row(table, 'Results table', table && table.name) + row(calls, 'Phase calls (optional)', calls && calls.name);
+  $('inputs').innerHTML = row(T, 'Movie (TIFF)', T && (T.crops ? 'example' : T.name)) + row(table, 'Results table', table && table.name) + row(calls, 'Phase calls (optional)', calls && calls.name);
   const n = imageTracks().length;
   $('dataSummary').innerHTML = (T ? `<b>${T.W} × ${T.H}</b> px · ${T.channels} channel${T.channels === 1 ? '' : 's'} · ${T.frames} frames${T.slices > 1 ? ` · ${T.slices} slices, maximum projection` : ''}` : '') +
     (n ? `<div><b>${n}</b> tracks</div>` : '') + verdict() + warns.map(w => `<div class="warn">${esc(w)}</div>`).join('') +
@@ -172,14 +186,16 @@ const outline = () => { if (C && C.px.every(Boolean)) C.seg = segmentTrack(C, ch
 async function show(t) {
   const me = ++job, live = () => me === job;
   stop(); cell = t; C = null; k = 0;
-  if (!t || !T) { draw(); return; }
+  if (!t || !T || wrongCrops()) { cell = null; draw(); return; }
   const path = trackPath(t, PAD, T.frames);
   if (!path.length) { draw(); return; }
   k = Math.max(0, path.findIndex(p => p.i >= 0));
   C = { size: cropSize(), view: viewSize(), path, px: path.map(() => null) };
   draw();
   try {
-    await loadCrops(T, path, cropSize(), [k], (crops, done, total) => {
+    let from = T;
+    if (T.crops) { const s = await EXAMPLE.sheets(t.name); if (!live()) return; from = { ...T, region: (...a) => EXAMPLE.region(a[0], s, ...a.slice(1)) }; }
+    await loadCrops(from, path, cropSize(), [k], (crops, done, total) => {
       C = crops; C.view = viewSize();
       if (done === 1) frame();
       $('reading').textContent = done < total ? `reading ${Math.round(100 * done / total)}%` : '';
@@ -195,7 +211,7 @@ const link = t => `<button type="button" class="mini" data-cell="${esc(t.key)}">
 
 function draw() {
   const el = $('v-cell'), list = imageTracks();
-  if (!T || !table) { el.innerHTML = `<div class="panel empty">${table ? `Now choose the movie${want || table.images.length === 1 ? `: ${esc(stem(want ? want.image : $('image').value) || '')}` : ''} (TIFF).` : 'Load a movie and its results table.'}</div>`; $('v-cells').innerHTML = $('v-trace').innerHTML = ''; return; }
+  if (!T || !table || wrongCrops()) { el.innerHTML = `<div class="panel empty">${table ? `Now choose the movie${want || table.images.length === 1 ? `: ${esc(stem(want ? want.image : $('image').value) || '')}` : ''} (TIFF).${table.images.includes('280316_weekend_xy10.nd2') && !(T && T.crops) ? '<br><button type="button" class="mini" id="useEx">or use the example\'s crops of xy10</button>' : ''}` : 'Load a movie and its results table, or the example.'}</div>`; $('v-cells').innerHTML = $('v-trace').innerHTML = ''; if ($('useEx')) $('useEx').onclick = loadExample; return; }
   if (cell && C) {
     const [mum, kids] = family(cell), dt = num('dt', 20) / 60, last = cell.frames[cell.frames.length - 1], i = list.indexOf(cell);
     const key = calls ? `<span class="callkey">${[...calls.names].filter(q => CALL_COL[q[0]]).sort((a, b) => 'BRYGW'.indexOf(a[0]) - 'BRYGW'.indexOf(b[0])).map(([c, nm]) => `<span><i style="background:${col(CALL_COL[c])}"></i>${esc(nm)}</span>`).join('')}</span>` : '';
@@ -368,6 +384,7 @@ function play() {
 }
 
 /* ---------------- wiring ---------------- */
+$('example').addEventListener('change', e => { if (e.target.value) loadExample(); });
 $('drop').addEventListener('click', () => $('file').click());
 $('drop').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
 $('file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addFiles(f); });
@@ -398,6 +415,9 @@ document.addEventListener('keydown', e => {
   else if (e.key === ' ' && !/^(BUTTON|SUMMARY)$/.test(e.target.tagName) && e.target.id !== 'drop') { e.preventDefault(); play(); }
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); stop(); step(e.key === 'ArrowLeft' ? -1 : 1); }
 });
+for (const e of document.querySelectorAll('#controls select, #controls input')) {   // some browsers keep old settings on a reload
+  if (e.type === 'checkbox') e.checked = e.defaultChecked; else if (e.type !== 'file') e.value = e.tagName === 'SELECT' ? '' : e.defaultValue;
+}
 buildChannels(); summary(); draw();
 window.addEventListener('resize', () => { frame(); strip(); });
 
@@ -426,5 +446,7 @@ if (window.opener) {
     if (T && other && other !== cell) { show(other); return; }
     const playing = !!timer; stop(); draw(); if (playing) play();
   });
-  reply('fucci-viewer-ready');
+  const nav = performance.getEntriesByType('navigation')[0];
+  if (!nav || nav.type !== 'reload') reply('fucci-viewer-ready');   // reloading clears the page; the button there sends the tracks again
 }
+if (new URLSearchParams(location.search).get('example')) { $('example').value = 'xy10'; loadExample(); }

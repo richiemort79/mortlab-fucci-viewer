@@ -30,7 +30,7 @@ async function loadCrops(T, path, size, first, onProgress, live) {
   const order = [...new Set([...first, ...path.keys()])];
   let done = 0;
   await pool(order.map(k => async () => {
-    const chans = await Promise.all(Array.from({ length: T.channels }, (_, c) => readRegion(T, path[k].f - 1, c, C.x0[k], C.y0[k], size, size)));
+    const chans = await Promise.all(Array.from({ length: T.channels }, (_, c) => (T.region || readRegion)(T, path[k].f - 1, c, C.x0[k], C.y0[k], size, size)));
     C.px[k] = chans;
     if (live()) onProgress(C, ++done, order.length);
   }), 6, live);

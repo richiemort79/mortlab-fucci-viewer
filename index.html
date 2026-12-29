@@ -6,7 +6,7 @@
 <title>Fucci Track Viewer – The Mort Lab</title>
 <link rel="icon" href="https://wp.lancs.ac.uk/mortlab/files/2019/11/cropped-logo-2-270x270.png">
 <!-- bump the ?v= stamps whenever a script or style.css changes, so a browser never pairs this page with a cached old one -->
-<link rel="stylesheet" href="style.css?v=202612291930">
+<link rel="stylesheet" href="style.css?v=202612292100">
 </head>
 <body>
 <header class="site-header">
@@ -44,6 +44,8 @@
           <legend>Data</legend>
           <div id="drop" tabindex="0" role="button" title="A multichannel TIFF from ImageJ, its Fucci_Tools results table and, if you have it, the Calls CSV from the analysis page">Drop the movie and results table<br>or click to choose</div>
           <input type="file" id="file" accept=".tif,.tiff,.csv,.xls,.txt,.tsv" multiple hidden>
+          <label for="example" class="exlabel">Or load example data</label>
+          <select id="example"><option value="">Choose…</option><option value="xy10">Arl13b-Fucci(SA), NIH 3T3</option></select>
           <div id="inputs"></div>
           <div id="imageCtl" hidden><label for="image" class="exlabel" title="The table holds tracks from several movies">Tracks from</label><select id="image"></select></div>
           <div id="dataSummary"></div>
@@ -126,9 +128,10 @@
   });
 })();
 </script>
-<script src="plot.js?v=202612291930"></script>
-<script src="tiff.js?v=202612291930"></script>
-<script src="viewer.js?v=202612291930"></script>
-<script src="app.js?v=202612291930"></script>
+<script src="plot.js?v=202612292100"></script>
+<script src="tiff.js?v=202612292100"></script>
+<script src="example.js?v=202612292100"></script>
+<script src="viewer.js?v=202612292100"></script>
+<script src="app.js?v=202612292100"></script>
 </body>
 </html>

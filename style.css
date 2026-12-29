@@ -193,3 +193,4 @@ dialog#big::backdrop { background: rgba(0,0,0,.6); }
   #v-cells .tblwrap { max-height: 220px; }
   .about-grid { grid-template-columns: 1fr; }
 }
+#example { width: 100%; font: inherit; background: #0d0d0d; color: #f0f0f0; border: 1px solid #333; border-radius: 4px; padding: 3px 4px; margin-bottom: 6px; }
