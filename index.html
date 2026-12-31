@@ -81,30 +81,23 @@
         <div class="about-grid">
           <section>
             <h4>Movie</h4>
-            <p>An uncompressed multichannel TIFF saved from ImageJ (File › Save As › Tiff), in its original size and bit depth. Do not merge the channels to RGB.
-            Only the part of each frame around the cell is read, so the size of the movie matters little. Z-slices are shown as a maximum projection.</p>
+            <p>An uncompressed multichannel TIFF from ImageJ, at its original size and bit depth, not merged to RGB. Z-slices are shown as a maximum projection.</p>
           </section>
           <section>
             <h4>Tracks</h4>
-            <p>A <a href="https://github.com/richiemort79/fucci_tools" target="_blank" rel="noopener">Fucci_Tools</a> results table made from that movie: <code>Image_ID, Track, Frame, X, Y, Ch1_Mean…</code>, with frames from 1 and positions in pixels.
-            Or press <b>Open in the track viewer</b> on the <a href="https://richiemort79.github.io/mortlab-fucci-analysis/">analysis page</a>: it sends the tracks and their phases, and new ones when you change its settings. Its <b>Calls CSV</b> can also be loaded here.</p>
+            <p>The <a href="https://github.com/richiemort79/fucci_tools" target="_blank" rel="noopener">Fucci_Tools</a> results table made from that movie, or press <b>Open in the track viewer</b> on the <a href="https://richiemort79.github.io/mortlab-fucci-analysis/">analysis page</a> to send tracks and phases. Its <b>Calls CSV</b> also loads here.</p>
           </section>
           <section>
             <h4>Do they match?</h4>
-            <p>Intensities are measured in the movie at up to 160 tracked points and compared with the table. <i>r</i> is the correlation of the second-best channel, so one channel agreeing by chance is not enough; 0.9 or more counts as a match.
-            It tests the tracks as a whole, not each cell.</p>
+            <p>Compares the movie's intensities with the table at up to 160 points. <i>r</i> is for the second-best channel; 0.9 or more is a match. It tests the tracks as a whole, not each cell.</p>
           </section>
           <section>
-            <h4>What is shown</h4>
-            <p>The view follows the cell, with three more frames at each end to show its divisions. A dashed circle means there is no tracked point in that frame.
-            The channel bar works as in the <a href="https://richiemort79.github.io/mortlab-fucci-sim/">simulator</a>: keys 1–4 switch channels and S splits them.
-            Brightness is set once per channel for the whole movie. The trace is the table's own values, not smoothed, each channel scaled 0–1 for this cell. </p>
+            <h4>View and trace</h4>
+            <p>A dashed circle means no tracked point in that frame. Brightness is set once per channel for the whole movie. The trace is the table's values, unsmoothed, scaled 0–1 for this cell.</p>
           </section>
           <section>
-            <h4>The outline</h4>
-            <p>With H2B or H1.0 the nucleus is found from that channel alone; otherwise from green and red (and p27K⁻ for Qucci), never from Arl13b. The channels are blurred and added, and the nucleus is the area around the tracked point brighter than half its value there, with less weight beyond 9 µm from the point, cut from any nucleus it touches.
-            Where it is too dim, or its area is out of step with the 25 frames either side by more than 1.5 times, the outline is estimated: from a good frame up to 3 away, or else a circle of the usual area.
-            This is common in the first hours after division. Outlines are only for display: nothing is measured from them.</p>
+            <h4>Outline</h4>
+            <p>Found from H2B or H1.0 alone, otherwise from green and red (and p27K⁻ for Qucci): the area around the tracked point above half its brightness. If the nucleus is too dim or its size jumps, the outline is estimated from nearby frames or drawn as a circle. For display only: nothing is measured from it.</p>
           </section>
         </div>
       </details>
